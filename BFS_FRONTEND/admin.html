@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blooms Flower Shop - Admin Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        // Route Guard: Redirect non-admin users to login.html
+        (function() {
+            const user = JSON.parse(localStorage.getItem('bloomsUser'));
+            if (!user || user.role !== 'admin') {
+                window.location.href = 'login.html';
+            }
+        })();
+    </script>
+</head>
+<body>
+
+    <nav>
+        <a href="index.html"><i class="fa-solid fa-house"></i> Home</a>
+        <a href="products.html"><i class="fa-solid fa-spa"></i> Products</a>
+        <a href="cart.html"><i class="fa-solid fa-cart-shopping"></i> Cart</a>
+        <a href="orders.html"><i class="fa-solid fa-truck-ramp-box"></i> Track Order</a>
+        <a href="login.html"><i class="fa-solid fa-user"></i> Profile</a>
+        <a href="contact.html"><i class="fa-solid fa-envelope"></i> Contact Us <i class="fa-solid fa-chevron-down nav-arrow"></i></a>
+        <a href="about.html"><i class="fa-solid fa-circle-info"></i> About Us <i class="fa-solid fa-chevron-down nav-arrow"></i></a>
+    </nav>
+
+    <div class="container">
+        <!-- Admin Header Bar -->
+        <div class="admin-header-bar">
+            <div>
+                <h1 style="text-align: left; margin-bottom: 4px;"><i class="fa-solid fa-shield-halved"></i> Florist Admin Dashboard</h1>
+                <p style="color: #666; font-size: 14px;">Manage bouquets, update customer order statuses, and review shop inquiries.</p>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <span class="role-badge role-admin"><i class="fa-solid fa-crown"></i> Admin Mode</span>
+                <button class="btn btn-secondary btn-sm" onclick="adminLogout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+            </div>
+        </div>
+
+        <!-- KPI Stats Cards -->
+        <div class="admin-stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-peso-sign"></i></div>
+                <div class="stat-info">
+                    <h4>Total Revenue</h4>
+                    <p id="stat-revenue">₱0.00</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-box-open"></i></div>
+                <div class="stat-info">
+                    <h4>Total Orders</h4>
+                    <p id="stat-orders">0</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-spa"></i></div>
+                <div class="stat-info">
+                    <h4>Catalog Bouquets</h4>
+                    <p id="stat-products">0</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-envelope-open-text"></i></div>
+                <div class="stat-info">
+                    <h4>Customer Inquiries</h4>
+                    <p id="stat-messages">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin Navigation Tabs -->
+        <div class="admin-tabs">
+            <button class="btn" id="tab-btn-products" style="margin: 0;" onclick="switchAdminSection('products')">
+                <i class="fa-solid fa-spa"></i> Manage Products
+            </button>
+            <button class="btn btn-secondary" id="tab-btn-orders" style="margin: 0;" onclick="switchAdminSection('orders')">
+                <i class="fa-solid fa-truck-fast"></i> Customer Orders
+            </button>
+            <button class="btn btn-secondary" id="tab-btn-messages" style="margin: 0;" onclick="switchAdminSection('messages')">
+                <i class="fa-solid fa-comments"></i> Contact Inquiries
+            </button>
+        </div>
+
+        <!-- SECTION 1: MANAGE PRODUCTS -->
+        <div id="section-products" class="admin-panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
+                <h2 style="color: #880e4f; font-size: 1.2rem;"><i class="fa-solid fa-seedling"></i> Product Inventory</h2>
+                <button class="btn btn-sm" onclick="toggleAddProductForm()"><i class="fa-solid fa-plus"></i> Add New Bouquet</button>
+            </div>
+
+            <!-- Add / Edit Product Form -->
+            <form id="productForm" style="display: none; background: #faf5f7; padding: 20px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #f8bbd0;">
+                <h3 id="product-form-title" style="color: #880e4f; margin-bottom: 15px; font-size: 1rem;">Add New Bouquet</h3>
+                <input type="hidden" id="prod-edit-id">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="prod-name">Bouquet Name</label>
+                        <input type="text" id="prod-name" required placeholder="e.g. Blush Satin Rose">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="prod-price">Price (₱)</label>
+                        <input type="number" id="prod-price" min="1" step="0.01" required placeholder="1350">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="prod-stock">Stock Qty</label>
+                        <input type="number" id="prod-stock" min="0" required value="10">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="prod-image">Bouquet Photo</label>
+                        <select id="prod-image">
+                            <option value="image_6fb81b.jpg">Velvet Rose (image_6fb81b.jpg)</option>
+                            <option value="image_6fbb67.jpg">Purple Tulip (image_6fbb67.jpg)</option>
+                            <option value="image_6fbbfd.jpg">Pastel Mix (image_6fbbfd.jpg)</option>
+                            <option value="image_799a43.jpg">Classic Red Rose (image_799a43.jpg)</option>
+                            <option value="image_799d64.jpg">Pink Lily (image_799d64.jpg)</option>
+                            <option value="image_7999c4.jpg">Sunshine Sunflower (image_7999c4.jpg)</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <button type="submit" class="btn btn-sm"><i class="fa-solid fa-floppy-disk"></i> Save Bouquet</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="cancelProductForm()">Cancel</button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Image</th>
+                            <th>Bouquet Name</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-products-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- SECTION 2: CUSTOMER ORDERS -->
+        <div id="section-orders" class="admin-panel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="color: #880e4f; font-size: 1.2rem;"><i class="fa-solid fa-truck-ramp-box"></i> Customer Orders</h2>
+                <button class="btn btn-secondary btn-sm" onclick="seedSampleOrder()"><i class="fa-solid fa-wand-magic-sparkles"></i> + Add Demo Order</button>
+            </div>
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-orders-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- SECTION 3: CONTACT INQUIRIES -->
+        <div id="section-messages" class="admin-panel" style="display: none;">
+            <h2 style="color: #880e4f; font-size: 1.2rem; margin-bottom: 15px;"><i class="fa-solid fa-envelope"></i> Contact Us Inquiries</h2>
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Sender</th>
+                            <th>Email</th>
+                            <th>Message</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-messages-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2026 Blooms Flower Shop. All rights reserved.</p>
+    </footer>
+
+    <script src="script.js"></script>
+    <script>
+        function adminLogout() {
+            localStorage.removeItem('bloomsUser');
+            window.location.href = 'login.html';
+        }
+
+        function switchAdminSection(section) {
+            ['products', 'orders', 'messages'].forEach(sec => {
+                document.getElementById('section-' + sec).style.display = (sec === section) ? 'block' : 'none';
+                document.getElementById('tab-btn-' + sec).className = (sec === section) ? 'btn' : 'btn btn-secondary';
+            });
+        }
+
+        function refreshAdminDashboard() {
+            const products = getBloomsProducts();
+            const orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
+            const messages = JSON.parse(localStorage.getItem('bloomsMessages')) || [];
+
+            const revenue = orders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+            document.getElementById('stat-revenue').innerText = '₱' + revenue.toLocaleString('en-PH', { minimumFractionDigits: 2 });
+            document.getElementById('stat-orders').innerText = orders.length;
+            document.getElementById('stat-products').innerText = products.length;
+            document.getElementById('stat-messages').innerText = messages.length;
+
+            renderAdminProducts(products);
+            renderAdminOrders(orders);
+            renderAdminMessages(messages);
+        }
+
+        // --- Products CRUD ---
+        function renderAdminProducts(products) {
+            const tbody = document.getElementById('admin-products-tbody');
+            tbody.innerHTML = products.map(p => `
+                <tr>
+                    <td><img src="${p.image}" alt="${p.name}" class="table-thumb"></td>
+                    <td><strong>${p.name}</strong></td>
+                    <td style="color: #d81b60; font-weight: bold;">₱${Number(p.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td>
+                    <td>${p.stock ?? 10} pcs</td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" onclick="editProduct(${p.id})"><i class="fa-solid fa-pen"></i> Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function toggleAddProductForm() {
+            const form = document.getElementById('productForm');
+            document.getElementById('product-form-title').innerText = 'Add New Bouquet';
+            document.getElementById('prod-edit-id').value = '';
+            form.reset();
+            form.style.display = form.style.display === 'none' ? 'block' : 'none';
+        }
+
+        function cancelProductForm() {
+            document.getElementById('productForm').style.display = 'none';
+            document.getElementById('productForm').reset();
+            document.getElementById('prod-edit-id').value = '';
+        }
+
+        function editProduct(id) {
+            const products = getBloomsProducts();
+            const prod = products.find(p => p.id === id);
+            if (!prod) return;
+
+            document.getElementById('product-form-title').innerText = 'Edit Bouquet';
+            document.getElementById('prod-edit-id').value = prod.id;
+            document.getElementById('prod-name').value = prod.name;
+            document.getElementById('prod-price').value = prod.price;
+            document.getElementById('prod-stock').value = prod.stock ?? 10;
+            document.getElementById('prod-image').value = prod.image;
+            document.getElementById('productForm').style.display = 'block';
+        }
+
+        function deleteProduct(id) {
+            let products = getBloomsProducts().filter(p => p.id !== id);
+            localStorage.setItem('bloomsProducts', JSON.stringify(products));
+            refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-trash" style="color: #c62828;"></i> Bouquet removed from catalog.');
+        }
+
+        document.getElementById('productForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let products = getBloomsProducts();
+            const editId = document.getElementById('prod-edit-id').value;
+            const name = document.getElementById('prod-name').value.trim();
+            const price = parseFloat(document.getElementById('prod-price').value);
+            const stock = parseInt(document.getElementById('prod-stock').value, 10);
+            const image = document.getElementById('prod-image').value;
+
+            if (editId) {
+                const idx = products.findIndex(p => p.id === Number(editId));
+                if (idx > -1) {
+                    products[idx] = { ...products[idx], name, price, stock, image };
+                }
+            } else {
+                const newId = products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1;
+                products.push({ id: newId, name, price, stock, image, rating: 5.0 });
+            }
+
+            localStorage.setItem('bloomsProducts', JSON.stringify(products));
+            cancelProductForm();
+            refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Catalog updated!');
+        });
+
+        // --- Orders Management ---
+        function renderAdminOrders(orders) {
+            const tbody = document.getElementById('admin-orders-tbody');
+            if (orders.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #777; padding: 20px;">No orders placed yet. Click "+ Add Demo Order" or checkout from Cart.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = orders.map((o, idx) => `
+                <tr>
+                    <td><strong>#${o.id}</strong></td>
+                    <td>${o.customerName || 'Customer'}<br><small style="color: #777;">${o.customerEmail || ''}</small></td>
+                    <td>${(o.items || []).map(i => `${i.name} (x${i.quantity || 1})`).join(', ')}</td>
+                    <td style="font-weight: bold; color: #880e4f;">₱${Number(o.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td>
+                    <td>${o.date}</td>
+                    <td>
+                        <select onchange="updateOrderStatus(${idx}, this.value)" style="padding: 6px 8px; border-radius: 6px; border: 1px solid #ddd; font-size: 13px;">
+                            <option value="Processing & Preparing" ${o.status === 'Processing & Preparing' ? 'selected' : ''}>Processing & Preparing</option>
+                            <option value="Crafting Blooms" ${o.status === 'Crafting Blooms' ? 'selected' : ''}>Crafting Blooms</option>
+                            <option value="Out for Delivery" ${o.status === 'Out for Delivery' ? 'selected' : ''}>Out for Delivery</option>
+                            <option value="Delivered" ${o.status === 'Delivered' ? 'selected' : ''}>Delivered</option>
+                        </select>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateOrderStatus(index, newStatus) {
+            let orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
+            if (orders[index]) {
+                orders[index].status = newStatus;
+                localStorage.setItem('bloomsOrders', JSON.stringify(orders));
+                showCenterToast(`<i class="fa-solid fa-truck" style="color: #d81b60;"></i> Order #${orders[index].id} updated to <strong>${newStatus}</strong>`);
+            }
+        }
+
+        function seedSampleOrder() {
+            let orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
+            orders.unshift({
+                id: Math.floor(100000 + Math.random() * 900000),
+                customerName: 'Maria Clara',
+                customerEmail: 'maria@example.com',
+                items: [{ name: 'Velvet Rose Bouquet', price: 1200, quantity: 2 }],
+                total: 2400,
+                date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
+                status: 'Processing & Preparing'
+            });
+            localStorage.setItem('bloomsOrders', JSON.stringify(orders));
+            refreshAdminDashboard();
+        }
+
+        // --- Contact Messages Management ---
+        function renderAdminMessages(messages) {
+            const tbody = document.getElementById('admin-messages-tbody');
+            if (messages.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #777; padding: 20px;">No customer inquiries yet. Messages sent from Contact Us appear here.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = messages.map((m, idx) => `
+                <tr>
+                    <td>${m.date}</td>
+                    <td><strong>${m.name}</strong></td>
+                    <td>${m.email}</td>
+                    <td>${m.message}</td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteMessage(${idx})"><i class="fa-solid fa-check"></i> Resolve</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function deleteMessage(index) {
+            let messages = JSON.parse(localStorage.getItem('bloomsMessages')) || [];
+            messages.splice(index, 1);
+            localStorage.setItem('bloomsMessages', JSON.stringify(messages));
+            refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Inquiry marked as resolved.');
+        }
+
+        document.addEventListener('DOMContentLoaded', refreshAdminDashboard);
+    </script>
+</body>
+</html>
