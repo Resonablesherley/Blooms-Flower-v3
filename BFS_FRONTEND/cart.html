@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blooms Flower Shop - Shopping Cart</title>
     <link rel="stylesheet" href="style.css">
-    <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -32,6 +31,20 @@
             <div class="cart-summary">
                 <h2><i class="fa-solid fa-receipt"></i> Order Summary</h2>
                 <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
+
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="checkout-name" style="font-size: 13px;"><i class="fa-solid fa-user"></i> Recipient Name</label>
+                    <input type="text" id="checkout-name" placeholder="Jane Doe" style="padding: 8px; font-size: 14px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="checkout-email" style="font-size: 13px;"><i class="fa-solid fa-at"></i> Email Address</label>
+                    <input type="email" id="checkout-email" placeholder="jane@example.com" style="padding: 8px; font-size: 14px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 15px;">
+                    <label for="checkout-address" style="font-size: 13px;"><i class="fa-solid fa-location-dot"></i> Delivery Address</label>
+                    <input type="text" id="checkout-address" placeholder="123 Sampaguita St., Davao City" style="padding: 8px; font-size: 14px;">
+                </div>
+
                 <div class="summary-line">
                     <span>Subtotal:</span>
                     <span id="subtotal">₱0.00</span>
@@ -44,8 +57,8 @@
                     <span>Total:</span>
                     <span id="grand-total">₱0.00</span>
                 </div>
-                <button class="btn" style="width: 100%; margin-top: 15px;" onclick="checkout()"><i class="fa-solid fa-credit-card"></i> Checkout</button>
-                <button class="btn btn-secondary" style="width: 100%; margin-top: 10px;" onclick="clearCart()"><i class="fa-solid fa-trash-can"></i> Clear Cart</button>
+                <button class="btn" id="checkout-btn" style="width: 100%; margin: 15px 0 0 0;" onclick="checkout()"><i class="fa-solid fa-credit-card"></i> Place Order</button>
+                <button class="btn btn-secondary" style="width: 100%; margin: 10px 0 0 0;" onclick="clearCart()"><i class="fa-solid fa-trash-can"></i> Clear Cart</button>
             </div>
         </div>
     </div>
@@ -55,6 +68,16 @@
     </footer>
 
     <script>
+        function prefillCheckoutFields() {
+            const currentUser = JSON.parse(localStorage.getItem('bloomsUser'));
+            if (currentUser) {
+                document.getElementById('checkout-name').value = currentUser.name || '';
+                document.getElementById('checkout-email').value = currentUser.email || '';
+                const fullAddr = [currentUser.address, currentUser.city, currentUser.zip].filter(Boolean).join(', ');
+                document.getElementById('checkout-address').value = fullAddr;
+            }
+        }
+
         function renderCart() {
             const cartList = document.getElementById('cart-list');
             const cart = JSON.parse(localStorage.getItem('bloomsCart')) || [];
@@ -111,12 +134,8 @@
         function changeQuantity(index, amount) {
             let cart = JSON.parse(localStorage.getItem('bloomsCart')) || [];
             if (!cart[index].quantity) cart[index].quantity = 1;
-
             cart[index].quantity += amount;
-            if (cart[index].quantity <= 0) {
-                cart.splice(index, 1);
-            }
-
+            if (cart[index].quantity <= 0) cart.splice(index, 1);
             localStorage.setItem('bloomsCart', JSON.stringify(cart));
             renderCart();
             if (typeof updateCartBadge === 'function') updateCartBadge();
@@ -136,40 +155,58 @@
             if (typeof updateCartBadge === 'function') updateCartBadge();
         }
 
-        function checkout() {
+        async function checkout() {
             const cart = JSON.parse(localStorage.getItem('bloomsCart')) || [];
             if (cart.length === 0) {
                 showCenterToast('<i class="fa-solid fa-circle-exclamation" style="color: #e53935; margin-right: 8px;"></i> Your cart is currently empty!');
                 return;
             }
 
-            const currentUser = JSON.parse(localStorage.getItem('bloomsUser'));
-            
+            const customerName = document.getElementById('checkout-name').value.trim();
+            const customerEmail = document.getElementById('checkout-email').value.trim();
+            const deliveryAddress = document.getElementById('checkout-address').value.trim();
+
+            if (!customerName || !customerEmail || !deliveryAddress) {
+                showCenterToast('<i class="fa-solid fa-circle-exclamation" style="color: #e53935; margin-right: 8px;"></i> Please enter your name, email, and delivery address.');
+                return;
+            }
+
             let subtotal = cart.reduce((sum, item) => sum + (item.price * (item.quantity || 1)), 0);
             let shipping = (subtotal >= 2500 || subtotal === 0) ? 0 : 150;
             let grandTotal = subtotal + shipping;
 
-            const newOrder = {
-                id: Math.floor(100000 + Math.random() * 900000),
-                customerEmail: currentUser ? currentUser.email : 'guest@blooms.com',
-                customerName: currentUser ? currentUser.name : 'Guest Customer',
-                items: cart,
-                total: grandTotal,
-                date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
-                status: 'Processing & Preparing'
-            };
+            const btn = document.getElementById('checkout-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Order...';
 
-            let orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
-            orders.unshift(newOrder);
-            localStorage.setItem('bloomsOrders', JSON.stringify(orders));
+            try {
+                const res = await fetch('/api/orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        customerName,
+                        customerEmail,
+                        deliveryAddress,
+                        items: cart,
+                        total: grandTotal
+                    })
+                });
+                const savedOrder = await res.json();
+                if (!res.ok) throw new Error(savedOrder.error || 'Failed to place order');
 
-            showCenterToast(`<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Thank you! Order #${newOrder.id} placed successfully.`);
-            clearCart();
-            setTimeout(() => {
-                window.location.href = 'orders.html';
-            }, 1200);
+                showCenterToast(`<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Order #${savedOrder.order_code} saved to MySQL!`);
+                clearCart();
+                setTimeout(() => {
+                    window.location.href = 'orders.html';
+                }, 1300);
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-credit-card"></i> Place Order';
+                showCenterToast('<i class="fa-solid fa-circle-exclamation" style="color: #e53935;"></i> Could not place order. Please try again.');
+            }
         }
 
+        prefillCheckoutFields();
         renderCart();
     </script>
     <script src="script.js"></script>

@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script>
-        // Route Guard: Redirect non-admin users to login.html
         (function() {
             const user = JSON.parse(localStorage.getItem('bloomsUser'));
             if (!user || user.role !== 'admin') {
@@ -29,11 +28,10 @@
     </nav>
 
     <div class="container">
-        <!-- Admin Header Bar -->
         <div class="admin-header-bar">
             <div>
                 <h1 style="text-align: left; margin-bottom: 4px;"><i class="fa-solid fa-shield-halved"></i> Florist Admin Dashboard</h1>
-                <p style="color: #666; font-size: 14px;">Manage bouquets, update customer order statuses, and review shop inquiries.</p>
+                <p style="color: #666; font-size: 14px;">Manage bouquets, update customer order statuses, and review shop inquiries in MySQL.</p>
             </div>
             <div style="display: flex; gap: 10px; align-items: center;">
                 <span class="role-badge role-admin"><i class="fa-solid fa-crown"></i> Admin Mode</span>
@@ -41,7 +39,6 @@
             </div>
         </div>
 
-        <!-- KPI Stats Cards -->
         <div class="admin-stats-grid">
             <div class="stat-card">
                 <div class="stat-icon"><i class="fa-solid fa-peso-sign"></i></div>
@@ -73,7 +70,6 @@
             </div>
         </div>
 
-        <!-- Admin Navigation Tabs -->
         <div class="admin-tabs">
             <button class="btn" id="tab-btn-products" style="margin: 0;" onclick="switchAdminSection('products')">
                 <i class="fa-solid fa-spa"></i> Manage Products
@@ -93,7 +89,6 @@
                 <button class="btn btn-sm" onclick="toggleAddProductForm()"><i class="fa-solid fa-plus"></i> Add New Bouquet</button>
             </div>
 
-            <!-- Add / Edit Product Form -->
             <form id="productForm" style="display: none; background: #faf5f7; padding: 20px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #f8bbd0;">
                 <h3 id="product-form-title" style="color: #880e4f; margin-bottom: 15px; font-size: 1rem;">Add New Bouquet</h3>
                 <input type="hidden" id="prod-edit-id">
@@ -148,7 +143,6 @@
         <div id="section-orders" class="admin-panel" style="display: none;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                 <h2 style="color: #880e4f; font-size: 1.2rem;"><i class="fa-solid fa-truck-ramp-box"></i> Customer Orders</h2>
-                <button class="btn btn-secondary btn-sm" onclick="seedSampleOrder()"><i class="fa-solid fa-wand-magic-sparkles"></i> + Add Demo Order</button>
             </div>
             <div class="table-responsive">
                 <table class="admin-table">
@@ -156,6 +150,7 @@
                         <tr>
                             <th>Order ID</th>
                             <th>Customer</th>
+                            <th>Address</th>
                             <th>Items</th>
                             <th>Total</th>
                             <th>Date</th>
@@ -193,6 +188,10 @@
 
     <script src="script.js"></script>
     <script>
+        let adminProducts = [];
+        let adminOrders = [];
+        let adminMessages = [];
+
         function adminLogout() {
             localStorage.removeItem('bloomsUser');
             window.location.href = 'login.html';
@@ -205,23 +204,36 @@
             });
         }
 
-        function refreshAdminDashboard() {
-            const products = getBloomsProducts();
-            const orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
-            const messages = JSON.parse(localStorage.getItem('bloomsMessages')) || [];
-
-            const revenue = orders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-            document.getElementById('stat-revenue').innerText = '₱' + revenue.toLocaleString('en-PH', { minimumFractionDigits: 2 });
-            document.getElementById('stat-orders').innerText = orders.length;
-            document.getElementById('stat-products').innerText = products.length;
-            document.getElementById('stat-messages').innerText = messages.length;
-
-            renderAdminProducts(products);
-            renderAdminOrders(orders);
-            renderAdminMessages(messages);
+        function formatDate(d) {
+            if (!d) return '';
+            return new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
         }
 
-        // --- Products CRUD ---
+        async function refreshAdminDashboard() {
+            try {
+                const [prodRes, ordRes, msgRes] = await Promise.all([
+                    fetch('/api/products'),
+                    fetch('/api/orders'),
+                    fetch('/api/messages')
+                ]);
+                adminProducts = await prodRes.json();
+                adminOrders = await ordRes.json();
+                adminMessages = await msgRes.json();
+
+                const revenue = adminOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+                document.getElementById('stat-revenue').innerText = '₱' + revenue.toLocaleString('en-PH', { minimumFractionDigits: 2 });
+                document.getElementById('stat-orders').innerText = adminOrders.length;
+                document.getElementById('stat-products').innerText = adminProducts.length;
+                document.getElementById('stat-messages').innerText = adminMessages.length;
+
+                renderAdminProducts(adminProducts);
+                renderAdminOrders(adminOrders);
+                renderAdminMessages(adminMessages);
+            } catch (err) {
+                console.error('Dashboard load error:', err);
+            }
+        }
+
         function renderAdminProducts(products) {
             const tbody = document.getElementById('admin-products-tbody');
             tbody.innerHTML = products.map(p => `
@@ -253,8 +265,7 @@
         }
 
         function editProduct(id) {
-            const products = getBloomsProducts();
-            const prod = products.find(p => p.id === id);
+            const prod = adminProducts.find(p => p.id === id);
             if (!prod) return;
 
             document.getElementById('product-form-title').innerText = 'Edit Bouquet';
@@ -266,116 +277,105 @@
             document.getElementById('productForm').style.display = 'block';
         }
 
-        function deleteProduct(id) {
-            let products = getBloomsProducts().filter(p => p.id !== id);
-            localStorage.setItem('bloomsProducts', JSON.stringify(products));
-            refreshAdminDashboard();
-            showCenterToast('<i class="fa-solid fa-trash" style="color: #c62828;"></i> Bouquet removed from catalog.');
+        async function deleteProduct(id) {
+            await fetch(`/api/products/${id}`, { method: 'DELETE' });
+            await refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-trash" style="color: #c62828;"></i> Bouquet removed from MySQL.');
         }
 
-        document.getElementById('productForm').addEventListener('submit', function(e) {
+        document.getElementById('productForm').addEventListener('submit', async function(e) {
             e.preventDefault();
-            let products = getBloomsProducts();
             const editId = document.getElementById('prod-edit-id').value;
-            const name = document.getElementById('prod-name').value.trim();
-            const price = parseFloat(document.getElementById('prod-price').value);
-            const stock = parseInt(document.getElementById('prod-stock').value, 10);
-            const image = document.getElementById('prod-image').value;
+            const payload = {
+                name: document.getElementById('prod-name').value.trim(),
+                price: parseFloat(document.getElementById('prod-price').value),
+                stock: parseInt(document.getElementById('prod-stock').value, 10),
+                image: document.getElementById('prod-image').value
+            };
 
             if (editId) {
-                const idx = products.findIndex(p => p.id === Number(editId));
-                if (idx > -1) {
-                    products[idx] = { ...products[idx], name, price, stock, image };
-                }
+                await fetch(`/api/products/${editId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
             } else {
-                const newId = products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1;
-                products.push({ id: newId, name, price, stock, image, rating: 5.0 });
+                await fetch('/api/products', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
             }
 
-            localStorage.setItem('bloomsProducts', JSON.stringify(products));
             cancelProductForm();
-            refreshAdminDashboard();
-            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Catalog updated!');
+            await refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Catalog saved to MySQL!');
         });
 
-        // --- Orders Management ---
         function renderAdminOrders(orders) {
             const tbody = document.getElementById('admin-orders-tbody');
             if (orders.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #777; padding: 20px;">No orders placed yet. Click "+ Add Demo Order" or checkout from Cart.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #777; padding: 20px;">No orders placed yet.</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = orders.map((o, idx) => `
-                <tr>
-                    <td><strong>#${o.id}</strong></td>
-                    <td>${o.customerName || 'Customer'}<br><small style="color: #777;">${o.customerEmail || ''}</small></td>
-                    <td>${(o.items || []).map(i => `${i.name} (x${i.quantity || 1})`).join(', ')}</td>
-                    <td style="font-weight: bold; color: #880e4f;">₱${Number(o.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td>
-                    <td>${o.date}</td>
-                    <td>
-                        <select onchange="updateOrderStatus(${idx}, this.value)" style="padding: 6px 8px; border-radius: 6px; border: 1px solid #ddd; font-size: 13px;">
-                            <option value="Processing & Preparing" ${o.status === 'Processing & Preparing' ? 'selected' : ''}>Processing & Preparing</option>
-                            <option value="Crafting Blooms" ${o.status === 'Crafting Blooms' ? 'selected' : ''}>Crafting Blooms</option>
-                            <option value="Out for Delivery" ${o.status === 'Out for Delivery' ? 'selected' : ''}>Out for Delivery</option>
-                            <option value="Delivered" ${o.status === 'Delivered' ? 'selected' : ''}>Delivered</option>
-                        </select>
-                    </td>
-                </tr>
-            `).join('');
+            tbody.innerHTML = orders.map(o => {
+                const code = o.order_code || o.id;
+                const items = Array.isArray(o.items) ? o.items : [];
+                return `
+                    <tr>
+                        <td><strong>#${code}</strong></td>
+                        <td>${o.customer_name || 'Customer'}<br><small style="color: #777;">${o.customer_email || ''}</small></td>
+                        <td><small>${o.delivery_address || '—'}</small></td>
+                        <td>${items.map(i => `${i.name} (x${i.quantity || 1})`).join(', ')}</td>
+                        <td style="font-weight: bold; color: #880e4f;">₱${Number(o.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td>
+                        <td>${formatDate(o.created_at)}</td>
+                        <td>
+                            <select onchange="updateOrderStatus(${o.id}, '${code}', this.value)" style="padding: 6px 8px; border-radius: 6px; border: 1px solid #ddd; font-size: 13px;">
+                                <option value="Processing & Preparing" ${o.status === 'Processing & Preparing' ? 'selected' : ''}>Processing & Preparing</option>
+                                <option value="Crafting Blooms" ${o.status === 'Crafting Blooms' ? 'selected' : ''}>Crafting Blooms</option>
+                                <option value="Out for Delivery" ${o.status === 'Out for Delivery' ? 'selected' : ''}>Out for Delivery</option>
+                                <option value="Delivered" ${o.status === 'Delivered' ? 'selected' : ''}>Delivered</option>
+                            </select>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
 
-        function updateOrderStatus(index, newStatus) {
-            let orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
-            if (orders[index]) {
-                orders[index].status = newStatus;
-                localStorage.setItem('bloomsOrders', JSON.stringify(orders));
-                showCenterToast(`<i class="fa-solid fa-truck" style="color: #d81b60;"></i> Order #${orders[index].id} updated to <strong>${newStatus}</strong>`);
-            }
-        }
-
-        function seedSampleOrder() {
-            let orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
-            orders.unshift({
-                id: Math.floor(100000 + Math.random() * 900000),
-                customerName: 'Maria Clara',
-                customerEmail: 'maria@example.com',
-                items: [{ name: 'Velvet Rose Bouquet', price: 1200, quantity: 2 }],
-                total: 2400,
-                date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
-                status: 'Processing & Preparing'
+        async function updateOrderStatus(orderId, orderCode, newStatus) {
+            await fetch(`/api/orders/${orderId}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus })
             });
-            localStorage.setItem('bloomsOrders', JSON.stringify(orders));
-            refreshAdminDashboard();
+            showCenterToast(`<i class="fa-solid fa-truck" style="color: #d81b60;"></i> Order #${orderCode} updated in MySQL to <strong>${newStatus}</strong>`);
         }
 
-        // --- Contact Messages Management ---
         function renderAdminMessages(messages) {
             const tbody = document.getElementById('admin-messages-tbody');
             if (messages.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #777; padding: 20px;">No customer inquiries yet. Messages sent from Contact Us appear here.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #777; padding: 20px;">No customer inquiries yet.</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = messages.map((m, idx) => `
+            tbody.innerHTML = messages.map(m => `
                 <tr>
-                    <td>${m.date}</td>
+                    <td>${formatDate(m.created_at)}</td>
                     <td><strong>${m.name}</strong></td>
                     <td>${m.email}</td>
                     <td>${m.message}</td>
                     <td>
-                        <button class="btn btn-danger btn-sm" onclick="deleteMessage(${idx})"><i class="fa-solid fa-check"></i> Resolve</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteMessage(${m.id})"><i class="fa-solid fa-check"></i> Resolve</button>
                     </td>
                 </tr>
             `).join('');
         }
 
-        function deleteMessage(index) {
-            let messages = JSON.parse(localStorage.getItem('bloomsMessages')) || [];
-            messages.splice(index, 1);
-            localStorage.setItem('bloomsMessages', JSON.stringify(messages));
-            refreshAdminDashboard();
-            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Inquiry marked as resolved.');
+        async function deleteMessage(id) {
+            await fetch(`/api/messages/${id}`, { method: 'DELETE' });
+            await refreshAdminDashboard();
+            showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Inquiry resolved and removed.');
         }
 
         document.addEventListener('DOMContentLoaded', refreshAdminDashboard);

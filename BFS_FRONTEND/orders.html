@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blooms Flower Shop - Order Tracking</title>
     <link rel="stylesheet" href="style.css">
-    <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -44,23 +43,8 @@
 
             <div style="margin-bottom: 20px;">
                 <p><strong>Customer:</strong> <span id="res-customer-name"></span> (<span id="res-customer-email"></span>)</p>
+                <p style="margin-top: 5px;"><strong>Delivery Address:</strong> <span id="res-delivery-address"></span></p>
                 <p style="margin-top: 5px;"><strong>Status:</strong> <span id="res-order-status" style="color: #2e7d32; font-weight: bold; background: #e8f5e9; padding: 3px 8px; border-radius: 4px;"><i class="fa-solid fa-truck"></i> Processing</span></p>
-            </div>
-
-            <!-- Visual Progress Tracker -->
-            <div style="display: flex; justify-content: space-between; position: relative; margin: 30px 0 25px 0;">
-                <div style="text-align: center; z-index: 2; flex: 1;">
-                    <div style="width: 35px; height: 35px; border-radius: 50%; background: #d81b60; color: white; display: flex; align-items: center; justify-content: center; margin: 0 auto 5px auto;"><i class="fa-solid fa-check"></i></div>
-                    <span style="font-size: 12px; font-weight: bold;">Order Placed</span>
-                </div>
-                <div style="text-align: center; z-index: 2; flex: 1;">
-                    <div style="width: 35px; height: 35px; border-radius: 50%; background: #d81b60; color: white; display: flex; align-items: center; justify-content: center; margin: 0 auto 5px auto;"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-                    <span style="font-size: 12px; font-weight: bold;">Crafting Blooms</span>
-                </div>
-                <div style="text-align: center; z-index: 2; flex: 1;">
-                    <div style="width: 35px; height: 35px; border-radius: 50%; background: #e0e0e0; color: #666; display: flex; align-items: center; justify-content: center; margin: 0 auto 5px auto;"><i class="fa-solid fa-truck-ramp-box"></i></div>
-                    <span style="font-size: 12px; color: #666;">Out for Delivery</span>
-                </div>
             </div>
 
             <h3 style="color: #880e4f; font-size: 1rem; margin-bottom: 10px;"><i class="fa-solid fa-boxes-packing"></i> Order Items</h3>
@@ -83,7 +67,7 @@
                 <i class="fa-solid fa-clock-rotate-left"></i> Recent Order Tracking History
             </h3>
             <div id="globalOrderHistory">
-                <!-- Dynamically populated via JS -->
+                <p style="color: #777; font-size: 14px; text-align: center;">Loading orders from database...</p>
             </div>
         </div>
     </div>
@@ -93,44 +77,63 @@
     </footer>
 
     <script>
-        function loadOrderHistory() {
-            const orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
+        let cachedOrders = [];
+
+        function formatDate(d) {
+            if (!d) return '';
+            return new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        async function loadOrderHistory() {
             const historyContainer = document.getElementById('globalOrderHistory');
             const currentUser = JSON.parse(localStorage.getItem('bloomsUser'));
 
-            if (orders.length === 0) {
+            try {
+                const res = await fetch('/api/orders');
+                if (!res.ok) throw new Error('Failed to load orders');
+                cachedOrders = await res.json();
+            } catch (e) {
+                historyContainer.innerHTML = '<p style="color: #c62828; font-size: 14px; text-align: center;">Unable to load orders from server.</p>';
+                return;
+            }
+
+            if (cachedOrders.length === 0) {
                 historyContainer.innerHTML = '<p style="color: #777; font-size: 14px; text-align: center;">No tracking history recorded yet. Place an order to start tracking!</p>';
                 return;
             }
 
-            const filteredOrders = currentUser 
-                ? orders.filter(o => o.customerEmail === currentUser.email || o.customerName === currentUser.name)
-                : orders;
+            const filteredOrders = (currentUser && currentUser.role !== 'admin')
+                ? cachedOrders.filter(o => (o.customer_email || '').toLowerCase() === currentUser.email.toLowerCase())
+                : cachedOrders;
 
-            const listToDisplay = filteredOrders.length > 0 ? filteredOrders : orders;
+            const listToDisplay = filteredOrders.length > 0 ? filteredOrders : cachedOrders;
 
-            historyContainer.innerHTML = listToDisplay.map(order => `
-                <div style="border-bottom: 1px solid #e0e0e0; padding: 12px 0;">
-                    <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: bold; color: #d81b60;">
-                        <span>Order #${order.id}</span>
-                        <span style="color: #777; font-weight: normal; font-size: 13px;">${order.date}</span>
-                    </div>
-                    <div style="font-size: 13px; margin: 6px 0; color: #444;">
-                        <strong>Customer:</strong> ${order.customerName || 'Customer'} | <strong>Items:</strong> ${order.items.map(i => `${i.name} (x${i.quantity || 1})`).join(', ')}
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
-                        <span>Status: <strong style="color: #2e7d32; background: #e8f5e9; padding: 2px 6px; border-radius: 4px;"><i class="fa-solid fa-truck"></i> ${order.status}</strong></span>
-                        <div style="display: flex; gap: 10px; align-items: center;">
-                            <strong style="color: #880e4f; font-size: 14px;">₱${order.total.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong>
-                            <button class="btn btn-secondary" style="padding: 3px 10px; font-size: 12px; margin: 0;" onclick="trackSpecificOrder('${order.id}')">Track</button>
+            historyContainer.innerHTML = listToDisplay.map(order => {
+                const code = order.order_code || order.id;
+                const items = Array.isArray(order.items) ? order.items : [];
+                return `
+                    <div style="border-bottom: 1px solid #e0e0e0; padding: 12px 0;">
+                        <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: bold; color: #d81b60;">
+                            <span>Order #${code}</span>
+                            <span style="color: #777; font-weight: normal; font-size: 13px;">${formatDate(order.created_at)}</span>
+                        </div>
+                        <div style="font-size: 13px; margin: 6px 0; color: #444;">
+                            <strong>Customer:</strong> ${order.customer_name || 'Customer'} | <strong>Items:</strong> ${items.map(i => `${i.name} (x${i.quantity || 1})`).join(', ')}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
+                            <span>Status: <strong style="color: #2e7d32; background: #e8f5e9; padding: 2px 6px; border-radius: 4px;"><i class="fa-solid fa-truck"></i> ${order.status}</strong></span>
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <strong style="color: #880e4f; font-size: 14px;">₱${Number(order.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong>
+                                <button class="btn btn-secondary" style="padding: 3px 10px; font-size: 12px; margin: 0;" onclick="trackSpecificOrder('${code}')">Track</button>
+                            </div>
                         </div>
                     </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
         }
 
-        function trackSpecificOrder(orderId) {
-            document.getElementById('order-id-input').value = orderId;
+        function trackSpecificOrder(orderCode) {
+            document.getElementById('order-id-input').value = orderCode;
             document.getElementById('trackOrderForm').dispatchEvent(new Event('submit'));
             window.scrollTo({ top: 180, behavior: 'smooth' });
         }
@@ -138,9 +141,7 @@
         document.getElementById('trackOrderForm').addEventListener('submit', function(e) {
             e.preventDefault();
             const searchId = document.getElementById('order-id-input').value.trim().replace('#', '');
-            const orders = JSON.parse(localStorage.getItem('bloomsOrders')) || [];
-            
-            const match = orders.find(o => o.id.toString() === searchId);
+            const match = cachedOrders.find(o => String(o.order_code || o.id) === searchId);
             const resultCard = document.getElementById('orderResultCard');
             const noFoundCard = document.getElementById('noOrderFound');
 
@@ -148,17 +149,21 @@
                 noFoundCard.style.display = 'none';
                 resultCard.style.display = 'block';
 
-                document.getElementById('res-order-id').innerText = '#' + match.id;
-                document.getElementById('res-order-date').innerText = match.date;
-                document.getElementById('res-customer-name').innerText = match.customerName || 'Customer';
-                document.getElementById('res-customer-email').innerText = match.customerEmail || '';
-                document.getElementById('res-order-status').innerHTML = `<i class="fa-solid fa-truck"></i> ${match.status}`;
-                document.getElementById('res-order-total').innerText = '₱' + match.total.toLocaleString('en-PH', { minimumFractionDigits: 2 });
+                const code = match.order_code || match.id;
+                const items = Array.isArray(match.items) ? match.items : [];
 
-                document.getElementById('res-order-items').innerHTML = match.items.map(item => `
+                document.getElementById('res-order-id').innerText = '#' + code;
+                document.getElementById('res-order-date').innerText = formatDate(match.created_at);
+                document.getElementById('res-customer-name').innerText = match.customer_name || 'Customer';
+                document.getElementById('res-customer-email').innerText = match.customer_email || '';
+                document.getElementById('res-delivery-address').innerText = match.delivery_address || 'Standard Delivery';
+                document.getElementById('res-order-status').innerHTML = `<i class="fa-solid fa-truck"></i> ${match.status}`;
+                document.getElementById('res-order-total').innerText = '₱' + Number(match.total).toLocaleString('en-PH', { minimumFractionDigits: 2 });
+
+                document.getElementById('res-order-items').innerHTML = items.map(item => `
                     <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px;">
                         <span>${item.name} (x${item.quantity || 1})</span>
-                        <strong>₱${(item.price * (item.quantity || 1)).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong>
+                        <strong>₱${(Number(item.price) * (item.quantity || 1)).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong>
                     </div>
                 `).join('');
             } else {

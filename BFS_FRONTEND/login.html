@@ -82,14 +82,12 @@
                     <span id="user-role-badge" class="role-badge role-customer">Customer</span>
                 </div>
 
-                <!-- Admin Quick Shortcut (Only visible if logged in as Admin) -->
                 <div id="admin-portal-shortcut" style="display: none; margin-bottom: 20px;">
                     <a href="admin.html" class="btn" style="width: 100%; margin: 0; background-color: #880e4f;">
                         <i class="fa-solid fa-gauge-high"></i> Open Florist Admin Dashboard
                     </a>
                 </div>
 
-                <!-- Personal Information & Address Form -->
                 <form id="profileDetailsForm">
                     <h3 style="color: #880e4f; margin-bottom: 15px; font-size: 1.1rem; border-bottom: 2px solid #fce4ec; padding-bottom: 8px;">
                         <i class="fa-solid fa-address-card"></i> Personal Details & Delivery Info
@@ -145,6 +143,14 @@
     </footer>
 
     <script>
+        function showAuthError(msg) {
+            const feedback = document.getElementById('authFeedback');
+            feedback.style.display = 'block';
+            feedback.style.background = '#ffebee';
+            feedback.style.color = '#c62828';
+            feedback.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> ${msg}`;
+        }
+
         function fillDemoCustomer() {
             document.getElementById('login-email').value = 'jane@example.com';
             document.getElementById('login-password').value = 'bloom123';
@@ -155,9 +161,7 @@
             const registerForm = document.getElementById('registerForm');
             const tabLoginBtn = document.getElementById('tab-login-btn');
             const tabRegisterBtn = document.getElementById('tab-register-btn');
-            const feedback = document.getElementById('authFeedback');
-
-            feedback.style.display = 'none';
+            document.getElementById('authFeedback').style.display = 'none';
 
             if (tab === 'login') {
                 loginForm.style.display = 'block';
@@ -213,107 +217,99 @@
             }
         }
 
-        document.getElementById('profileDetailsForm').addEventListener('submit', function(e) {
+        document.getElementById('profileDetailsForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let currentUser = JSON.parse(localStorage.getItem('bloomsUser'));
             if (!currentUser) return;
 
-            currentUser.name = document.getElementById('prof-fullname').value;
-            currentUser.phone = document.getElementById('prof-phone').value;
-            currentUser.address = document.getElementById('prof-address').value;
-            currentUser.city = document.getElementById('prof-city').value;
-            currentUser.zip = document.getElementById('prof-zip').value;
-            currentUser.notes = document.getElementById('prof-notes').value;
+            const payload = {
+                name: document.getElementById('prof-fullname').value.trim(),
+                phone: document.getElementById('prof-phone').value.trim(),
+                address: document.getElementById('prof-address').value.trim(),
+                city: document.getElementById('prof-city').value.trim(),
+                zip: document.getElementById('prof-zip').value.trim(),
+                notes: document.getElementById('prof-notes').value.trim()
+            };
 
-            localStorage.setItem('bloomsUser', JSON.stringify(currentUser));
+            try {
+                const res = await fetch(`/api/users/${encodeURIComponent(currentUser.email)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const updated = await res.json();
+                if (!res.ok) throw new Error(updated.error || 'Failed to update profile');
 
-            let users = JSON.parse(localStorage.getItem('bloomsRegisteredUsers')) || [];
-            const idx = users.findIndex(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
-            if (idx > -1) {
-                users[idx] = currentUser;
-            } else {
-                users.push(currentUser);
+                localStorage.setItem('bloomsUser', JSON.stringify(updated));
+                if (typeof showCenterToast === 'function') {
+                    showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Profile saved to MySQL database!');
+                }
+                checkUserSession();
+                if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
+            } catch (err) {
+                showAuthError(err.message);
             }
-            localStorage.setItem('bloomsRegisteredUsers', JSON.stringify(users));
-
-            if (typeof showCenterToast === 'function') {
-                showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Personal details and delivery info saved!');
-            }
-            checkUserSession();
-            if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
         });
 
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             const email = document.getElementById('login-email').value.trim();
             const password = document.getElementById('login-password').value;
-            const feedback = document.getElementById('authFeedback');
+            document.getElementById('authFeedback').style.display = 'none';
 
-            // Admin Authentication
-            if (email.toLowerCase() === 'admin@blooms.com') {
-                if (password !== 'admin123') {
-                    feedback.style.display = 'block';
-                    feedback.style.background = '#ffebee';
-                    feedback.style.color = '#c62828';
-                    feedback.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i> Invalid password. Please try again.';
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const user = await res.json();
+                if (!res.ok) {
+                    showAuthError(user.error || 'Invalid email or password.');
                     return;
                 }
-                const adminUser = {
-                    name: 'Blooms Admin',
-                    email: 'admin@blooms.com',
-                    role: 'admin',
-                    phone: '09170000000',
-                    address: 'Blooms Flower Shop HQ',
-                    city: 'Davao City',
-                    zip: '8000',
-                    notes: 'Store Administrator'
-                };
-                localStorage.setItem('bloomsUser', JSON.stringify(adminUser));
-                window.location.href = 'admin.html';
-                return;
-            }
 
-            // Customer Authentication
-            const users = JSON.parse(localStorage.getItem('bloomsRegisteredUsers')) || [];
-            let user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-            
-            if (!user) {
-                user = {
-                    name: email.split('@')[0],
-                    email: email,
-                    role: 'customer',
-                    phone: '',
-                    address: '',
-                    city: '',
-                    zip: '',
-                    notes: ''
-                };
-                users.push(user);
-                localStorage.setItem('bloomsRegisteredUsers', JSON.stringify(users));
-            } else {
-                user.role = user.role || 'customer';
+                localStorage.setItem('bloomsUser', JSON.stringify(user));
+                if (user.role === 'admin') {
+                    window.location.href = 'admin.html';
+                    return;
+                }
+                checkUserSession();
+                if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
+            } catch (err) {
+                showAuthError('Unable to reach server. Please try again.');
             }
-            
-            localStorage.setItem('bloomsUser', JSON.stringify(user));
-            checkUserSession();
-            if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
         });
 
-        document.getElementById('registerForm').addEventListener('submit', function(e) {
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
             e.preventDefault();
-            const name = document.getElementById('reg-name').value;
-            const email = document.getElementById('reg-email').value;
-            const phone = document.getElementById('reg-phone').value;
+            const name = document.getElementById('reg-name').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+            const phone = document.getElementById('reg-phone').value.trim();
+            const password = document.getElementById('reg-password').value;
+            document.getElementById('authFeedback').style.display = 'none';
 
-            const users = JSON.parse(localStorage.getItem('bloomsRegisteredUsers')) || [];
-            const newUser = { name, email, role: 'customer', phone, address: '', city: '', zip: '', notes: '' };
-            
-            users.push(newUser);
-            localStorage.setItem('bloomsRegisteredUsers', JSON.stringify(users));
-            localStorage.setItem('bloomsUser', JSON.stringify(newUser));
-            
-            checkUserSession();
-            if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
+            try {
+                const res = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, phone, password })
+                });
+                const newUser = await res.json();
+                if (!res.ok) {
+                    showAuthError(newUser.error || 'Registration failed.');
+                    return;
+                }
+
+                localStorage.setItem('bloomsUser', JSON.stringify(newUser));
+                if (typeof showCenterToast === 'function') {
+                    showCenterToast('<i class="fa-solid fa-circle-check" style="color: #4caf50;"></i> Account created in MySQL!');
+                }
+                checkUserSession();
+                if (typeof updateNavUserStatus === 'function') updateNavUserStatus();
+            } catch (err) {
+                showAuthError('Unable to create account right now.');
+            }
         });
 
         function logoutCustomer() {

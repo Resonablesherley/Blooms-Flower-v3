@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blooms Flower Shop - Contact Us</title>
     <link rel="stylesheet" href="style.css">
-    <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -62,20 +61,34 @@
         }
 
         if (contactForm) {
-            contactForm.addEventListener('submit', (e) => {
+            contactForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                const messages = JSON.parse(localStorage.getItem('bloomsMessages')) || [];
-                messages.unshift({
+                const payload = {
                     name: document.getElementById('name').value.trim(),
                     email: document.getElementById('email').value.trim(),
-                    message: document.getElementById('message').value.trim(),
-                    date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
-                });
-                localStorage.setItem('bloomsMessages', JSON.stringify(messages));
-                formFeedback.style.display = 'block';
-                formFeedback.innerHTML = '<i class="fa-solid fa-circle-check"></i> Thank you! We have received your message and will get back to you shortly.';
-                contactForm.reset();
-                if (charCount) charCount.textContent = '0 / 500 characters';
+                    message: document.getElementById('message').value.trim()
+                };
+
+                try {
+                    const res = await fetch('/api/messages', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) throw new Error('Failed to send message');
+
+                    formFeedback.style.display = 'block';
+                    formFeedback.style.background = '#e8f5e9';
+                    formFeedback.style.color = '#2e7d32';
+                    formFeedback.innerHTML = '<i class="fa-solid fa-circle-check"></i> Thank you! Your message was saved to MySQL and our florists will reply shortly.';
+                    contactForm.reset();
+                    if (charCount) charCount.textContent = '0 / 500 characters';
+                } catch (err) {
+                    formFeedback.style.display = 'block';
+                    formFeedback.style.background = '#ffebee';
+                    formFeedback.style.color = '#c62828';
+                    formFeedback.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i> Could not send message. Please try again.';
+                }
             });
         }
     </script>

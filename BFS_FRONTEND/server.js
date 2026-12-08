@@ -11,6 +11,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname)));
 
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok' });
+});
+
 // Products
 app.get('/api/products', async (req, res) => {
     try {
@@ -86,7 +90,7 @@ app.post('/api/register', async (req, res) => {
         );
         res.status(201).json(rows[0]);
     } catch (err) {
-        if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: 'Email already registered.' });
+        if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: 'Email is already registered.' });
         res.status(500).json({ error: err.message });
     }
 });
@@ -109,6 +113,13 @@ app.put('/api/users/:email', async (req, res) => {
 });
 
 // Orders
+function formatOrder(row) {
+    return {
+        ...row,
+        items: typeof row.items === 'string' ? JSON.parse(row.items) : row.items
+    };
+}
+
 app.get('/api/orders', async (req, res) => {
     const { email } = req.query;
     try {
@@ -117,10 +128,10 @@ app.get('/api/orders', async (req, res) => {
                 'SELECT * FROM orders WHERE LOWER(customer_email) = LOWER(?) ORDER BY created_at DESC',
                 [email]
             );
-            return res.json(rows);
+            return res.json(rows.map(formatOrder));
         }
         const [rows] = await pool.query('SELECT * FROM orders ORDER BY created_at DESC');
-        res.json(rows);
+        res.json(rows.map(formatOrder));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -135,7 +146,7 @@ app.post('/api/orders', async (req, res) => {
             [orderCode, customerName, customerEmail, deliveryAddress || '', JSON.stringify(items), total]
         );
         const [rows] = await pool.query('SELECT * FROM orders WHERE id = ?', [result.insertId]);
-        res.status(201).json(rows[0]);
+        res.status(201).json(formatOrder(rows[0]));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -145,7 +156,7 @@ app.patch('/api/orders/:id/status', async (req, res) => {
     try {
         await pool.query('UPDATE orders SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
         const [rows] = await pool.query('SELECT * FROM orders WHERE id = ?', [req.params.id]);
-        res.json(rows[0]);
+        res.json(formatOrder(rows[0]));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

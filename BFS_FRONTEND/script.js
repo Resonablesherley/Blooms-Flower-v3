@@ -1,4 +1,3 @@
-// --- 0. Shared Default Product Catalog (Synced with Admin & Products Page) ---
 const defaultBloomsProducts = [
     { id: 1, name: "Velvet Rose Bouquet", price: 1200, image: "image_6fb81b.jpg", stock: 15, rating: 5.0 },
     { id: 2, name: "Purple Tulip Dream", price: 1450, image: "image_6fbb67.jpg", stock: 12, rating: 5.0 },
@@ -8,20 +7,27 @@ const defaultBloomsProducts = [
     { id: 6, name: "Sunshine Sunflower Bouquet", price: 1500, image: "image_7999c4.jpg", stock: 14, rating: 4.9 }
 ];
 
-function getBloomsProducts() {
-    let products = JSON.parse(localStorage.getItem('bloomsProducts'));
-    if (!products || products.length === 0) {
-        products = defaultBloomsProducts;
-        localStorage.setItem('bloomsProducts', JSON.stringify(products));
+async function fetchBloomsProducts() {
+    try {
+        const res = await fetch('/api/products');
+        if (res.ok) {
+            const products = await res.json();
+            localStorage.setItem('bloomsProducts', JSON.stringify(products));
+            return products;
+        }
+    } catch (e) {
+        console.warn('Using cached products:', e);
     }
-    return products;
+    return JSON.parse(localStorage.getItem('bloomsProducts')) || defaultBloomsProducts;
 }
 
-// --- 1. Dynamic Shopping Cart Badge (Navigation) ---
+function getBloomsProducts() {
+    return JSON.parse(localStorage.getItem('bloomsProducts')) || defaultBloomsProducts;
+}
+
 function updateCartBadge() {
     const cart = JSON.parse(localStorage.getItem('bloomsCart')) || [];
     const totalCount = cart.reduce((total, item) => total + (item.quantity || 1), 0);
-    
     const cartLink = document.querySelector('nav a[href="cart.html"]');
     if (!cartLink) return;
 
@@ -32,11 +38,9 @@ function updateCartBadge() {
         badge.style.cssText = 'background: #d81b60; color: white; border-radius: 50%; padding: 2px 7px; font-size: 12px; margin-left: 5px; font-weight: bold;';
         cartLink.appendChild(badge);
     }
-    
     badge.innerText = totalCount;
 }
 
-// --- 2. Track Customer / Admin Account State in Navbar ---
 function updateNavUserStatus() {
     const user = JSON.parse(localStorage.getItem('bloomsUser'));
     const nav = document.querySelector('nav');
@@ -67,7 +71,6 @@ function updateNavUserStatus() {
     }
 }
 
-// --- 3. Interactive "Back to Top" Scroll Button ---
 function setupScrollToTop() {
     if (document.getElementById('scrollTopBtn')) return;
     const scrollTopBtn = document.createElement('button');
@@ -89,15 +92,10 @@ function setupScrollToTop() {
         box-shadow: 0 4px 8px rgba(0,0,0,0.2);
         z-index: 1000;
     `;
-
     document.body.appendChild(scrollTopBtn);
 
     window.addEventListener('scroll', () => {
-        if (window.scrollY > 200) {
-            scrollTopBtn.style.display = 'block';
-        } else {
-            scrollTopBtn.style.display = 'none';
-        }
+        scrollTopBtn.style.display = window.scrollY > 200 ? 'block' : 'none';
     });
 
     scrollTopBtn.addEventListener('click', () => {
@@ -105,7 +103,6 @@ function setupScrollToTop() {
     });
 }
 
-// --- 4. Flying Add-To-Cart Animation & Centered Toast Notification ---
 function addToCart(name, price, image, btnElement) {
     let cart = JSON.parse(localStorage.getItem('bloomsCart')) || [];
     const existingIndex = cart.findIndex(item => item.name === name);
@@ -123,11 +120,9 @@ function addToCart(name, price, image, btnElement) {
     if (btnElement && cartNav) {
         const card = btnElement.closest('.product-card');
         const imgToFly = card ? card.querySelector('img') : null;
-        
         if (imgToFly) {
             const imgRect = imgToFly.getBoundingClientRect();
             const cartRect = cartNav.getBoundingClientRect();
-            
             const clone = imgToFly.cloneNode(true);
             clone.style.position = 'fixed';
             clone.style.left = imgRect.left + 'px';
@@ -138,9 +133,7 @@ function addToCart(name, price, image, btnElement) {
             clone.style.borderRadius = '50%';
             clone.style.zIndex = '9999';
             clone.style.transition = 'all 0.8s cubic-bezier(0.18, 0.89, 0.32, 1.28)';
-            
             document.body.appendChild(clone);
-            
             setTimeout(() => {
                 clone.style.left = (cartRect.left + 15) + 'px';
                 clone.style.top = (cartRect.top + 10) + 'px';
@@ -149,10 +142,7 @@ function addToCart(name, price, image, btnElement) {
                 clone.style.opacity = '0.2';
                 clone.style.transform = 'scale(0.3) rotate(360deg)';
             }, 20);
-            
-            setTimeout(() => {
-                clone.remove();
-            }, 850);
+            setTimeout(() => clone.remove(), 850);
         }
     }
     
@@ -184,80 +174,89 @@ function showCenterToast(message) {
         `;
         document.body.appendChild(toast);
     }
-    
     toast.innerHTML = message;
     toast.style.opacity = '1';
     toast.style.transform = 'translate(-50%, -50%) scale(1)';
-    
     setTimeout(() => {
         toast.style.opacity = '0';
         toast.style.transform = 'translate(-50%, -50%) scale(0.8)';
-    }, 2000);
+    }, 2200);
 }
 
-// --- 5. Customer Reviews System ---
 const initialReviews = [
-    { name: "Maria Clara", rating: 5, date: "Nov 5, 2026", text: "The Velvet Rose bouquet lasted forever! Perfect centerpiece." },
-    { name: "Juan Dela Cruz", rating: 5, date: "Nov 8, 2026", text: "Fast shipping and handcrafted quality is impressive. Highly recommended!" },
-    { name: "Sarah G.", rating: 5, date: "Nov 10, 2026", text: "Beautiful fuzzy wire tulips! The colors are vibrant and lovely." }
+    { name: "Maria Clara", rating: 5, created_at: "2026-11-05", text: "The Velvet Rose bouquet lasted forever! Perfect centerpiece." },
+    { name: "Juan Dela Cruz", rating: 5, created_at: "2026-11-08", text: "Fast shipping and handcrafted quality is impressive. Highly recommended!" },
+    { name: "Sarah G.", rating: 5, created_at: "2026-11-10", text: "Beautiful fuzzy wire tulips! The colors are vibrant and lovely." }
 ];
 
-function loadReviews() {
-    let reviews = JSON.parse(localStorage.getItem('bloomsReviews'));
-    if (!reviews) {
-        reviews = initialReviews;
-        localStorage.setItem('bloomsReviews', JSON.stringify(reviews));
+async function loadReviews() {
+    const reviewsContainer = document.getElementById('reviews-list');
+    if (!reviewsContainer) return;
+
+    let reviews = [];
+    try {
+        const res = await fetch('/api/reviews');
+        if (res.ok) {
+            reviews = await res.json();
+        }
+    } catch (e) {
+        console.warn('Could not fetch reviews from API:', e);
     }
-    renderReviews(reviews);
+
+    const displayList = reviews.length > 0 ? reviews : initialReviews;
+    renderReviews(displayList);
 }
 
 function renderReviews(reviews) {
     const reviewsContainer = document.getElementById('reviews-list');
     if (!reviewsContainer) return;
 
-    reviewsContainer.innerHTML = reviews.map(r => `
-        <div class="review-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong style="color: #880e4f;"><i class="fa-solid fa-circle-user"></i> ${r.name}</strong>
-                <span style="color: #ffb300;">
-                    ${'<i class="fa-solid fa-star"></i>'.repeat(r.rating)}
-                </span>
+    reviewsContainer.innerHTML = reviews.map(r => {
+        const dateStr = r.created_at
+            ? new Date(r.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+            : (r.date || '');
+        return `
+            <div class="review-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <strong style="color: #880e4f;"><i class="fa-solid fa-circle-user"></i> ${r.name}</strong>
+                    <span style="color: #ffb300;">
+                        ${'<i class="fa-solid fa-star"></i>'.repeat(r.rating || 5)}
+                    </span>
+                </div>
+                <p style="color: #555; font-size: 14px; margin-bottom: 6px;">"${r.text}"</p>
+                <small style="color: #999; display: block; text-align: right;">${dateStr}</small>
             </div>
-            <p style="color: #555; font-size: 14px; margin-bottom: 6px;">"${r.text}"</p>
-            <small style="color: #999; display: block; text-align: right;">${r.date}</small>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
-function submitCustomerReview(e) {
+async function submitCustomerReview(e) {
     e.preventDefault();
     const nameInput = document.getElementById('rev-name');
     const ratingInput = document.getElementById('rev-rating');
     const textInput = document.getElementById('rev-text');
 
     const currentUser = JSON.parse(localStorage.getItem('bloomsUser'));
-    const authorName = currentUser ? currentUser.name : (nameInput ? nameInput.value : 'Anonymous');
-    const rating = parseInt(ratingInput.value);
-    const text = textInput.value;
+    const authorName = currentUser ? currentUser.name : (nameInput ? nameInput.value.trim() : 'Anonymous');
+    const rating = parseInt(ratingInput.value, 10);
+    const text = textInput.value.trim();
 
-    let reviews = JSON.parse(localStorage.getItem('bloomsReviews')) || [];
-    reviews.unshift({
-        name: authorName,
-        rating: rating,
-        date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
-        text: text
-    });
-
-    localStorage.setItem('bloomsReviews', JSON.stringify(reviews));
-    renderReviews(reviews);
-    
-    if (textInput) textInput.value = '';
-    showCenterToast('<i class="fa-solid fa-star" style="color: #ffb300; margin-right: 8px;"></i> Thank you for your 5-star review!');
+    try {
+        const res = await fetch('/api/reviews', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: authorName, rating, text })
+        });
+        if (!res.ok) throw new Error('Failed to save review');
+        await loadReviews();
+        if (textInput) textInput.value = '';
+        showCenterToast('<i class="fa-solid fa-star" style="color: #ffb300; margin-right: 8px;"></i> Thank you! Your review was saved to MySQL.');
+    } catch (err) {
+        showCenterToast('<i class="fa-solid fa-circle-exclamation" style="color: #e53935;"></i> Could not save review. Please try again.');
+    }
 }
 
-// --- 6. Initialize Shared Features ---
 document.addEventListener('DOMContentLoaded', () => {
-    getBloomsProducts();
     updateCartBadge();
     updateNavUserStatus();
     setupScrollToTop();

@@ -24,7 +24,7 @@
         <p class="subtitle">Beautiful, eternal blooms for every occasion.</p>
         
         <div id="products-grid" class="products-grid">
-            <!-- Dynamically populated from shared catalog (synced with admin.html) -->
+            <p style="text-align: center; grid-column: 1 / -1; color: #777;">Loading bouquets from database...</p>
         </div>
     </div>
 
@@ -34,9 +34,9 @@
 
     <script src="script.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             const grid = document.getElementById('products-grid');
-            const products = getBloomsProducts();
+            const products = await fetchBloomsProducts();
             grid.innerHTML = products.map(p => `
                 <div class="product-card">
                     <div class="product-img-wrapper">
@@ -44,7 +44,7 @@
                     </div>
                     <h3>${p.name}</h3>
                     <p class="price">₱${Number(p.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</p>
-                    <button class="btn" onclick="addToCart('${p.name.replace(/'/g, "\'")}', ${p.price}, '${p.image}', this)">
+                    <button class="btn" onclick="addToCart('${p.name.replace(/'/g, "\'")}', ${Number(p.price)}, '${p.image}', this)">
                         <i class="fa-solid fa-cart-plus"></i> Add to Cart
                     </button>
                 </div>
